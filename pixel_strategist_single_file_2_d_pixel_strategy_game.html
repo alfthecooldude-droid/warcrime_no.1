@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pixel Strategist</title>
+  <style>
+    :root { --scale: 6; --w: 192; --h: 108; font-family: system-ui, Segoe UI, Roboto, sans-serif; }
+    html, body { height:100%; margin:0; background:#0e0f13; color:#e7e9ee; }
+    #wrap { position:relative; width: calc(var(--w) * var(--scale) * 1px); margin: 0 auto; }
+    canvas { width: calc(var(--w) * var(--scale) * 1px); height: calc(var(--h) * var(--scale) * 1px); image-rendering: pixelated; image-rendering: crisp-edges; display:block; background:#111; border:1px solid #222; box-shadow: 0 0 0 2px #000, 0 20px 60px rgba(0,0,0,.6); }
+    .ui { position:absolute; inset:0; pointer-events:none; }
+    .panel { pointer-events:auto; position:absolute; left:50%; transform:translateX(-50%); background:#171923cc; border:1px solid #2b2f3a; padding:16px; border-radius:12px; min-width: 60%; backdrop-filter: blur(2px); }
+    .btn { display:inline-block; padding:8px 12px; border-radius:8px; border:1px solid #2b2f3a; background:#1f2330; color:#e7e9ee; text-decoration:none; cursor:pointer; margin:6px 4px; font-weight:600; }
+    .btn:hover { background:#2a3042; }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .col { display:flex; flex-direction:column; gap:8px; }
+    .menu { top: 14%; text-align:center; }
+    .title { font-size:28px; font-weight:800; letter-spacing:.5px; margin-bottom:8px; }
+    .subtitle { opacity:.8; margin-bottom:14px; }
+    .corner { position:absolute; bottom:8px; left:8px; background:#0c0d12aa; border:1px solid #272b36; padding:6px 8px; border-radius:8px; font-size:12px; pointer-events: auto; }
+    .hud { position:absolute; top:8px; left:8px; background:#0c0d12aa; border:1px solid #272b36; padding:6px 8px; border-radius:8px; font-size:12px; pointer-events: auto; display:flex; gap:10px; align-items:center; }
+    .minimap { position:absolute; right:8px; bottom:8px; width:160px; height:90px; border:1px solid #272b36; background:#0b0c11; pointer-events:auto; border-radius:8px; overflow:hidden; }
+    .shop { top: 10%; }
+    .options { top: 18%; }
+    .tooltip { position:absolute; background:#11131a; border:1px solid #32384a; padding:6px 8px; border-radius:8px; font-size:12px; pointer-events:none; white-space:nowrap; }
+    .tabbar { display:flex; gap:6px; margin-bottom:8px; }
+    .tabbar .btn.active { background:#354061; }
+    .log { position:absolute; right:8px; top:8px; width:260px; max-height: 40%; overflow:auto; font-size:12px; background:#0c0d12aa; border:1px solid #272b36; padding:6px 8px; border-radius:8px; }
+    .kbd { padding:1px 5px; border:1px solid #2b2f3a; border-bottom-width:2px; border-radius:6px; background:#0e111a; font-weight:700; font-size:11px; }
+    a.small { font-size:12px; opacity:.8 }
+  </style>
+</head>
+<body>
+  <div id="wrap">
+    <canvas id="game" width="192" height="108"></canvas>
+    <div class="ui">
+      <div class="hud" id="hud">
+        <div>⛃ Gold: <span id="gold">0</span></div>
+        <div>⛏ Stone: <span id="stone">0</span></div>
+        <div>🌾 Food: <span id="food">0</span></div>
+        <div>⚙️ Tech: <span id="tech">0</span></div>
+        <div>☀️ Day <span id="day">1</span> <span id="tod">Dawn</span></div>
+        <button class="btn" id="btnShop" title="Open Shop (B)">Shop (B)</button>
+        <button class="btn" id="btnPause" title="Pause (Space)">Pause</button>
+      </div>
+      <div class="minimap" id="minimap" title="Click to move camera"></div>
+      <div class="log" id="log"></div>
+      <div class="panel menu" id="menu" style="display:none;">
+        <div class="title">Pixel Strategist</div>
+        <div class="subtitle">A tiny 2D pixel RTS with roguelite spice ✦</div>
+        <div class="col" style="align-items:center">
+          <div class="row" style="justify-content:center">
+            <button class="btn" id="startBtn">▶ Start New Run</button>
+            <button class="btn" id="contBtn">⏵ Continue</button>
+          </div>
+          <div class="row" style="justify-content:center">
+            <button class="btn" id="optBtn">⚙ Options</button>
+            <button class="btn" id="credBtn">ℹ Credits</button>
+          </div>
+          <div class="row" style="justify-content:center; gap:4px; margin-top:8px">
+            <label>Seed:</label>
+            <input id="seedInput" value="" placeholder="leave blank for random" style="background:#0f1117;color:#e7e9ee;border:1px solid #2b2f3a;border-radius:6px;padding:6px 8px;width:220px" />
+          </div>
+          <div class="row" style="justify-content:center; font-size:12px; opacity:.8; margin-top:8px">
+            Move: <span class="kbd">WASD</span> · Select: <span class="kbd">1-5</span> · Shop: <span class="kbd">B</span> · Map: <span class="kbd">M</span> · Pause: <span class="kbd">Space</span>
+          </div>
+        </div>
+      </div>
+      <div class="panel shop" id="shop" style="display:none;">
+        <div class="tabbar">
+          <button class="btn active" data-tab="units">Units</button>
+          <button class="btn" data-tab="buildings">Buildings</button>
+          <button class="btn" data-tab="tech">Tech</button>
+          <button class="btn" data-tab="cards">Cards</button>
+        </div>
+        <div id="shopContent"></div>
+        <div class="row" style="justify-content:flex-end; margin-top:8px">
+          <button class="btn" id="closeShop">Close</button>
+        </div>
+      </div>
+      <div class="panel options" id="options" style="display:none;">
+        <div class="title">Options</div>
+        <div class="row"><label style="width:160px">Zoom</label>
+          <input type="range" min="3" max="8" value="6" id="zoom" /></div>
+        <div class="row"><label style="width:160px">Music</label>
+          <input type="range" min="0" max="100" value="0" id="music" /></div>
+        <div class="row"><label style="width:160px">Particles</label>
+          <input type="checkbox" id="particles" checked /></div>
+        <div class="row" style="justify-content:flex-end; margin-top:8px">
+          <button class="btn" id="closeOpt">Close</button>
+        </div>
+      </div>
+      <div class="panel menu" id="credits" style="display:none;">
+        <div class="title">Credits</div>
+        <div class="col" style="gap:4px; font-size:14px">
+          <div>Design & Code: You + GPT</div>
+          <div>Music: Your imagination 🎶</div>
+          <div>License: Do anything. Please credit if you ship ♥</div>
+        </div>
+        <div class="row" style="justify-content:flex-end; margin-top:8px">
+          <button class="btn" id="closeCred">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ====== Tiny Utility Layer ======
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const rand=(n=1)=>Math.random()*n;
+function mulberry32(seed){return function(){let t = seed += 0x6D2B79F5; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296;};}
+function seededShuffle(arr, rnd){ for(let i=arr.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]];} return arr; }
+function now(){ return performance.now()/1000; }
+
+// Simple event bus
+const Bus = new EventTarget();
+function on(type, fn){ Bus.addEventListener(type, fn); }
+function emit(type, detail){ Bus.dispatchEvent(new CustomEvent(type,{detail})); }
+
+// Save/Load
+const SAVE_KEY = 'pixel-strategist-save-v1';
+function save(state){ localStorage.setItem(SAVE_KEY, JSON.stringify(state)); log(`💾 Saved.`); }
+function load(){ const s = localStorage.getItem(SAVE_KEY); return s?JSON.parse(s):null; }
+function wipe(){ localStorage.removeItem(SAVE_KEY); }
+
+// UI helpers
+const $ = sel => document.querySelector(sel);
+const $$ = sel => Array.from(document.querySelectorAll(sel));
+function log(msg){ const el = $('#log'); const p=document.createElement('div'); p.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`; el.prepend(p); const max=80; while(el.children.length>max) el.removeChild(el.lastChild); }
+
+// ====== Game Constants ======
+const W = 192, H = 108; // logical resolution
+const TS = 6;           // tile size in pixels (logical)
+const GW = 96, GH = 64; // world size in tiles
+const Biome={ WATER:0, GRASS:1, FOREST:2, HILL:3, MOUN:4, RUIN:5 };
+const BiomeColor = {
+  [Biome.WATER]:  [20,40,90],
+  [Biome.GRASS]:  [25,80,35],
+  [Biome.FOREST]: [16,60,24],
+  [Biome.HILL]:   [80,70,40],
+  [Biome.MOUN]:   [120,120,120],
+  [Biome.RUIN]:   [70,50,90],
+};
+const Passable = {
+  [Biome.WATER]:  false,
+  [Biome.GRASS]:  true,
+  [Biome.FOREST]: true,
+  [Biome.HILL]:   true,
+  [Biome.MOUN]:   false,
+  [Biome.RUIN]:   true,
+};
+
+const Units = {
+  worker: { name:'Worker', hp:6, atk:1, range:1, speed:3, cost:{gold:15, food:5}, role:'gathers resources.' },
+  scout:  { name:'Scout',  hp:5, atk:1, range:1, speed:4, cost:{gold:20, food:5}, role:'fast vision.' },
+  archer: { name:'Archer', hp:7, atk:2, range:3, speed:2.6, cost:{gold:35, food:10}, role:'ranged damage.' },
+  knight: { name:'Knight', hp:15, atk:4, range:1, speed:2.2, cost:{gold:60, food:15, stone:10}, role:'heavy melee.' },
+};
+
+const Tech = {
+  fletching: { name:'Fletching', cost:{tech:2, gold:30}, desc:'+1 Archer ATK' },
+  masonry:   { name:'Masonry',   cost:{tech:2, stone:20}, desc:'+20% base HP' },
+  husbandry: { name:'Husbandry', cost:{tech:1, food:30}, desc:'+20% food income' },
+  metallurgy: { name:'Metallurgy', cost:{tech:3, gold:40}, desc:'+1 Knight ATK' },
+};
+
+const Cards = [
+  { id:'supply_drop', name:'Supply Drop', desc:'Gain 40 gold and 20 food.', effect:(S)=>{S.gold+=40; S.food+=20; log('Supply drop arrived!');}},
+  { id:'scout_owl', name:'Owl Scout', desc:'Reveal a big circle briefly.', effect:(S)=>{revealCircle(S, S.base.x, S.base.y, 14, 12); log('An owl reveals distant lands.');}},
+  { id:'rainstorm', name:'Rainstorm', desc:'Slows all enemies for a day.', effect:(S)=>{S.effects.rainstorm = 1.0; log('A heavy rain slows foes.');}},
+  { id:'haste', name:'Haste', desc:'+30% move speed for your units today.', effect:(S)=>{S.effects.haste = 1.0; log('Your troops feel swift!');}},
+];
+
+// ====== Systems ======
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let SCALE = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--scale'));
+
+// Camera
+const Cam = { x:0, y:0, w:W, h:H, follow:null };
+
+// State
+let S = null;
+
+function newRun(seedStr){
+  const seed = seedStr && seedStr.trim()!=='' ? hash(seedStr) : Math.floor(Math.random()*1e9);
+  const rnd = mulberry32(seed);
+  S = {
+    seed, rnd,
+    time: 0, // seconds within the current day
+    day: 1,
+    paused: false,
+    weather: 'clear',
+    effects: {},
+    fog: new Uint8Array(GW*GH), // 0=unseen,1=seen,2=visible
+    map: genMap(rnd),
+    gold: 50, stone: 0, food: 25, tech: 0,
+    workers: [], troops: [],
+    cards: [],
+    lairs: [],
+    base: { x: Math.floor(GW/2), y: Math.floor(GH/2), hp: 50, hpMax: 50 },
+    targets: [],
+    tech: {},
+  };
+  placePOI(S);
+  drawMinimap();
+  Cam.x = S.base.x*TS - W/2; Cam.y = S.base.y*TS - H/2;
+  log(`New run started. Seed ${seed}.`);
+  giveStarterDeck();
+  save(snapshot());
+}
+
+function snapshot(){ const o = JSON.parse(JSON.stringify(S)); o.rnd = undefined; return o; }
+
+function hash(str){ let h=2166136261>>>0; for(let i=0;i<str.length;i++){ h^=str.charCodeAt(i); h = Math.imul(h, 16777619); } return h>>>0; }
+
+function genMap(rnd){
+  // Value noise + thresholds for simple biomes
+  const m = new Uint8Array(GW*GH);
+  const f = 0.08, f2=0.02;
+  function noise(x,y,scale){ return fract(Math.sin((x*12.9898+y*78.233)*scale)*43758.5453); }
+  function fract(n){ return n-Math.floor(n); }
+  for(let y=0;y<GH;y++){
+    for(let x=0;x<GW;x++){
+      const e = (noise(x,y,f)+noise(x,y,f*1.9)*0.5+noise(x,y,f*3.7)*0.25)/1.75; // elevation-ish
+      const mo= (noise(x+100,y+100,f2)+noise(x+33,y+77,f2*2)*0.5)/1.5; // moisture-ish
+      let b=Biome.GRASS;
+      if(e<0.28) b=Biome.WATER; else if(e>0.78) b=Biome.MOUN; else if(e>0.6) b=Biome.HILL; else if(mo>0.6) b=Biome.FOREST;
+      m[y*GW+x]=b;
+    }
+  }
+  return m;
+}
+
+function placePOI(S){
+  // Place ruins (for tech), enemy lairs, and ensure base on land
+  if(!Passable[S.map[S.base.y*GW+S.base.x]]){
+    for(let y=1;y<GH-1;y++) for(let x=1;x<GW-1;x++) if(Passable[S.map[y*GW+x]]){ S.base.x=x; S.base.y=y; y=GH; break; }
+  }
+  // Ruins
+  let placed=0; while(placed<18){ const x=1+Math.floor(S.rnd()*(GW-2)), y=1+Math.floor(S.rnd()*(GH-2)); const i=y*GW+x; if(Passable[S.map[i]]){ S.map[i]=Biome.RUIN; placed++; }}
+  // Lairs at edges
+  for(let i=0;i<8;i++){ const x= (S.rnd()<0.5?0:GW-1), y=Math.floor(S.rnd()*GH); S.lairs.push({x,y, timer: 8+S.rnd()*12}); }
+}
+
+function giveStarterDeck(){
+  S.cards = seededShuffle([...Cards], S.rnd).slice(0,3);
+}
+
+// ===== Rendering =====
+function clear(){ ctx.fillStyle='#0b0c11'; ctx.fillRect(0,0,W,H); }
+
+function drawWorld(){
+  const vx0 = Math.floor(Cam.x/TS), vy0 = Math.floor(Cam.y/TS);
+  const vx1 = Math.ceil((Cam.x+W)/TS), vy1=Math.ceil((Cam.y+H)/TS);
+  // fog pre-pass
+  for(let y=vy0;y<vy1;y++) for(let x=vx0;x<vx1;x++){ const i=y*GW+x; if(x<0||y<0||x>=GW||y>=GH) continue; S.fog[i]=Math.max(1, S.fog[i]); }
+  // terrain
+  for(let y=vy0;y<vy1;y++){
+    for(let x=vx0;x<vx1;x++){
+      if(x<0||y<0||x>=GW||y>=GH) continue;
+      const b = S.map[y*GW+x];
+      const [r,g,bv] = BiomeColor[b];
+      ctx.fillStyle = `rgb(${r},${g},${bv})`;
+      ctx.fillRect(Math.floor(x*TS-Cam.x), Math.floor(y*TS-Cam.y), TS, TS);
+      if(b===Biome.FOREST){ ctx.fillStyle='rgba(0,0,0,0.15)'; ctx.fillRect(Math.floor(x*TS-Cam.x)+1,Math.floor(y*TS-Cam.y)+1,TS-2,TS-2); }
+      if(b===Biome.RUIN){ ctx.fillStyle='rgba(210,180,255,0.7)'; const cx=Math.floor(x*TS-Cam.x)+TS/2, cy=Math.floor(y*TS-Cam.y)+TS/2; pix(cx,cy); }
+    }
+  }
+}
+
+function pix(x,y){ ctx.fillRect(x|0,y|0,1,1); }
+
+function drawEntity(e, col){ const sx = Math.floor(e.x*TS - Cam.x), sy = Math.floor(e.y*TS - Cam.y); ctx.fillStyle=col; ctx.fillRect(sx,sy,TS,TS); }
+
+function drawUnits(){
+  ctx.save();
+  for(const w of S.workers){ drawEntity(w,'#d2f59c'); }
+  for(const t of S.troops){ drawEntity(t.type==='archer'?'#f5d39c':'#f59cd2'); }
+  // base
+  drawEntity({x:S.base.x,y:S.base.y}, '#c8d4ff');
+  ctx.restore();
+}
+
+function drawFog(){
+  const vx0 = Math.floor(Cam.x/TS), vy0 = Math.floor(Cam.y/TS);
+  const vx1 = Math.ceil((Cam.x+W)/TS), vy1=Math.ceil((Cam.y+H)/TS);
+  // mark visible around units
+  for(let i=0;i<S.fog.length;i++) if(S.fog[i]===2) S.fog[i]=1;
+  function reveal(x,y,r){ for(let yy=y-r; yy<=y+r; yy++){ for(let xx=x-r; xx<=x+r; xx++){ const dx=xx-x, dy=yy-y; if(dx*dx+dy*dy<=r*r && xx>=0&&yy>=0&&xx<GW&&yy<GH){ S.fog[yy*GW+xx]=2; } } } }
+  reveal(S.base.x,S.base.y,8);
+  for(const u of [...S.workers, ...S.troops]) reveal(u.x|0,u.y|0, u.vision||6);
+  // overlay unseen
+  ctx.fillStyle='rgba(5,6,9,0.5)';
+  for(let y=vy0;y<vy1;y++){
+    for(let x=vx0;x<vx1;x++){
+      if(x<0||y<0||x>=GW||y>=GH) continue;
+      const v=S.fog[y*GW+x];
+      if(v===0) ctx.fillRect(Math.floor(x*TS-Cam.x), Math.floor(y*TS-Cam.y), TS, TS);
+      if(v===1) { ctx.fillStyle='rgba(5,6,9,0.28)'; ctx.fillRect(Math.floor(x*TS-Cam.x), Math.floor(y*TS-Cam.y), TS, TS); ctx.fillStyle='rgba(5,6,9,0.5)'; }
+    }
+  }
+}
+
+function drawWeatherAndTime(){
+  // day-night tint
+  const t = (S.time%60)/60; // 60s per day
+  const daylight = Math.sin(t*Math.PI); // 0..1
+  const alpha = 0.55*(1-daylight);
+  ctx.fillStyle = `rgba(0,0,30,${alpha.toFixed(2)})`;
+  ctx.fillRect(0,0,W,H);
+  // weather
+  if(S.weather==='rain'){
+    ctx.globalAlpha=0.6; ctx.fillStyle='#0b1d3a'; for(let i=0;i<120;i++){ const x=(Math.random()*W)|0, y=(Math.random()*H)|0; ctx.fillRect(x,y,1,2);} ctx.globalAlpha=1;
+  }
+}
+
+function drawUIHints(){
+  ctx.fillStyle='rgba(255,255,255,0.08)';
+  ctx.fillRect((S.base.x*TS - Cam.x)|0, (S.base.y*TS - Cam.y)|0, TS, TS);
+}
+
+function render(){
+  clear();
+  drawWorld();
+  drawUnits();
+  drawFog();
+  drawWeatherAndTime();
+  drawUIHints();
+}
+
+function drawMinimap(){
+  const mm = document.getElementById('minimap');
+  const c = document.createElement('canvas'); c.width=GW; c.height=GH; const mctx=c.getContext('2d');
+  for(let y=0;y<GH;y++) for(let x=0;x<GW;x++){
+    const [r,g,b] = BiomeColor[S.map[y*GW+x]]; const id = mctx.createImageData(1,1); id.data[0]=r; id.data[1]=g; id.data[2]=b; id.data[3]=255; mctx.putImageData(id,x,y);
+  }
+  mm.style.backgroundImage = `url(${c.toDataURL()})`;
+  mm.style.backgroundSize = '100% 100%';
+}
+
+// ====== Simulation ======
+function tilePass(x,y){ if(x<0||y<0||x>=GW||y>=GH) return false; return Passable[S.map[y*GW+x]]; }
+
+function step(dt){
+  if(S.paused) return;
+  S.time += dt * (S.effects.haste?1.2:1);
+  if(S.time>=60){ S.time-=60; S.day++; $('#day').textContent=S.day; // new day
+    // daily events
+    if(Math.random()<0.25) { S.weather = 'rain'; log('☔ A rainy day.'); } else { S.weather='clear'; }
+    if(S.effects.rainstorm) S.effects.rainstorm=0; if(S.effects.haste) S.effects.haste=0;
+    // income
+    S.gold += 4 + Math.floor(S.workers.length*0.5);
+    S.food += 3 + Math.floor(S.workers.length*0.5) * (S.tech.husbandry?1.2:1);
+    if(S.day%3===0) S.tech += 1;
+    refreshHUD();
+  }
+  // spawn from lairs
+  for(const l of S.lairs){ l.timer -= dt; if(l.timer<=0){ l.timer= 12 + S.rnd()*12; spawnEnemyNear(l.x,l.y); } }
+  // unit AI (very simple: workers roam to ruins for tech or gather, troops patrol around base)
+  for(const w of S.workers){
+    w.t += dt;
+    if(!w.path || w.path.length===0){
+      // find nearest ruin or random grass for "gathering"
+      const ru = findClosest(w.x|0, w.y|0, (x,y)=>S.map[y*GW+x]===Biome.RUIN);
+      const tgt = ru || {x:S.base.x+(Math.random()*16-8)|0, y:S.base.y+(Math.random()*16-8)|0};
+      w.path = pathTo(w.x|0, w.y|0, tgt.x, tgt.y);
+    } else moveAlong(w, dt);
+    // interact
+    const tx=w.x|0, ty=w.y|0; if(S.map[ty*GW+tx]===Biome.RUIN){ S.map[ty*GW+tx]=Biome.GRASS; S.tech++; drawMinimap(); log('📜 Ancient knowledge found (+1 Tech)'); refreshHUD(); }
+  }
+  for(const t of S.troops){ t.t+=dt; moveAlong(t, dt*(S.effects.haste?1.2:1)); }
+}
+
+function moveAlong(u, dt){
+  const spd = (u.speed||2.5) * dt * (S.weather==='rain'?0.85:1) * (S.effects.rainstorm?0.75:1);
+  if(!u.path || u.path.length===0) return;
+  const next = u.path[0]; const dx = next.x - u.x, dy = next.y - u.y; const dist = Math.hypot(dx,dy);
+  if(dist<0.01){ u.x = next.x; u.y = next.y; u.path.shift(); return; }
+  u.x += (dx/dist)*spd; u.y += (dy/dist)*spd;
+}
+
+function findClosest(sx,sy, pred){
+  const q=[{x:sx,y:sy}]; const seen=new Set([sy*GW+sx]);
+  while(q.length){ const {x,y}=q.shift(); if(pred(x,y)) return {x,y}; const dirs=[[1,0],[-1,0],[0,1],[0,-1]]; for(const [dx,dy] of dirs){ const nx=x+dx, ny=y+dy; const id=ny*GW+nx; if(nx>=0&&ny>=0&&nx<GW&&ny<GH && !seen.has(id) && tilePass(nx,ny)){ seen.add(id); q.push({x:nx,y:ny}); } }
+  }
+  return null;
+}
+
+function pathTo(sx,sy, tx,ty){
+  // BFS for simplicity
+  const q=[{x:sx,y:sy,p:null}]; const seen=new Set([sy*GW+sx]); let end=null; const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+  while(q.length){ const n=q.shift(); if(n.x===tx&&n.y===ty){ end=n; break; } for(const [dx,dy] of dirs){ const nx=n.x+dx, ny=n.y+dy, id=ny*GW+nx; if(nx>=0&&ny>=0&&nx<GW&&ny<GH && !seen.has(id) && tilePass(nx,ny)){ seen.add(id); q.push({x:nx,y:ny,p:n}); } }
+  }
+  const path=[]; while(end && !(end.x===sx&&end.y===sy)){ path.unshift({x:end.x,y:end.y}); end=end.p; }
+  return path;
+}
+
+function spawnEnemyNear(x,y){ log('👾 Enemy raiders spotted.'); /* (Left as extension: enemy AI & combat) */ }
+
+function revealCircle(S, cx, cy, r, duration){ const end = S.time + duration; const idxs=[]; for(let y=cy-r;y<=cy+r;y++) for(let x=cx-r;x<=cx+r;x++){ const dx=x-cx, dy=y-cy; if(dx*dx+dy*dy<=r*r && x>=0&&y>=0&&x<GW&&y<GH){ const i=y*GW+x; idxs.push(i); S.fog[i]=2; } } setTimeout(()=>{ for(const i of idxs) if(S.fog[i]===2) S.fog[i]=1; }, duration*1000);
+}
+
+// ====== Input & Camera ======
+const Keys={};
+window.addEventListener('keydown',e=>{ Keys[e.key.toLowerCase()]=true; if([' ','m','b','escape'].includes(e.key.toLowerCase())) e.preventDefault(); });
+window.addEventListener('keyup',e=>{ Keys[e.key.toLowerCase()]=false; });
+
+function handleControls(dt){
+  const spd = 60*dt; if(Keys['w']) Cam.y-=spd; if(Keys['s']) Cam.y+=spd; if(Keys['a']) Cam.x-=spd; if(Keys['d']) Cam.x+=spd; Cam.x=clamp(Cam.x,0,GW*TS-W); Cam.y=clamp(Cam.y,0,GH*TS-H);
+  if(Keys[' ']){ Keys[' ']=false; togglePause(); }
+  if(Keys['m']){ Keys['m']=false; Cam.x=S.base.x*TS-W/2; Cam.y=S.base.y*TS-H/2; }
+  if(Keys['b']){ Keys['b']=false; toggleShop(true); }
+}
+
+// ====== UI wiring ======
+function refreshHUD(){ $('#gold').textContent=S.gold|0; $('#stone').textContent=S.stone|0; $('#food').textContent=S.food|0; $('#tech').textContent=S.tech|0; $('#tod').textContent = todLabel(); }
+function todLabel(){ const t=(S.time%60)/60; if(t<.2) return 'Dawn'; if(t<.5) return 'Day'; if(t<.8) return 'Dusk'; return 'Night'; }
+
+$('#btnPause').onclick=()=>togglePause();
+$('#btnShop').onclick=()=>toggleShop(true);
+$('#startBtn').onclick=()=>{ newRun($('#seedInput').value); hideAll(); save(snapshot()); };
+$('#contBtn').onclick=()=>{ const s=load(); if(s){ restore(s); hideAll(); } else { log('No save found.'); }};
+$('#optBtn').onclick=()=>{ show('#options'); };
+$('#credBtn').onclick=()=>{ show('#credits'); };
+$('#closeOpt').onclick=()=>{ hide('#options'); };
+$('#closeCred').onclick=()=>{ hide('#credits'); };
+
+function show(sel){ $(sel).style.display='block'; }
+function hide(sel){ $(sel).style.display='none'; }
+function hideAll(){ hide('#menu'); hide('#options'); hide('#credits'); hide('#shop'); }
+
+// Shop tabs
+$('#closeShop').onclick=()=>toggleShop(false);
+$('#shop .tabbar').addEventListener('click', e=>{ if(e.target.classList.contains('btn')){ $$('#shop .tabbar .btn').forEach(b=>b.classList.remove('active')); e.target.classList.add('active'); renderShop(e.target.dataset.tab); }});
+
+function toggleShop(force){ const p=$('#shop'); const visible=p.style.display!=='none'; const want = force===true?true: (force===false?false:!visible); p.style.display = want?'block':'none'; if(want) renderShop($('#shop .tabbar .btn.active').dataset.tab||'units'); }
+
+function renderShop(tab){ const c=$('#shopContent'); c.innerHTML='';
+  if(tab==='units'){
+    for(const [id,u] of Object.entries(Units)){
+      const div=document.createElement('div'); div.className='row'; div.style.justifyContent='space-between';
+      div.innerHTML=`<div><strong>${u.name}</strong><div style="opacity:.8; font-size:12px">${u.role}</div></div>
+        <div>Cost: ${fmtCost(u.cost)} <button class='btn' data-id='${id}'>Buy</button></div>`;
+      c.appendChild(div);
+    }
+    c.addEventListener('click', onBuyUnit);
+  }
+  if(tab==='buildings'){
+    c.innerHTML += card(`Base Fortify`, `Increase base HP by 10.`, `Cost: ${fmtCost({stone:20, gold:20})}`, ()=>{ if(pay({stone:20,gold:20})){ S.base.hpMax+=10; S.base.hp+=10; log('Base fortified.'); refreshHUD(); save(snapshot()); }});
+  }
+  if(tab==='tech'){
+    for(const [id,t] of Object.entries(Tech)){
+      const owned=S.tech[id];
+      const b = button('Research', ()=>{ if(owned){ log('Already researched.'); return;} if(pay(t.cost)){ S.tech[id]=true; log(`Researched ${t.name}.`); refreshHUD(); save(snapshot()); }} , owned);
+      c.innerHTML += card(t.name,t.desc,`Cost: ${fmtCost(t.cost)}`, null, b);
+    }
+  }
+  if(tab==='cards'){
+    if(S.cards.length===0) c.innerHTML+='<div>No cards. Earn by clearing ruins or surviving days.</div>';
+    for(const card of S.cards){
+      const b = button('Play',()=>{ card.effect(S); S.cards=S.cards.filter(x=>x!==card); renderShop('cards'); refreshHUD(); save(snapshot()); });
+      c.innerHTML += cardEl(card.name, card.desc, b);
+    }
+  }
+}
+
+function onBuyUnit(e){ if(!e.target.matches('button.btn[data-id]')) return; const id=e.target.dataset.id; const u=Units[id]; if(pay(u.cost)){ const ent={type:id, x:S.base.x, y:S.base.y, speed:u.speed, vision:6, t:0, path:[]}; if(id==='worker') S.workers.push(ent); else S.troops.push(ent); log(`${u.name} joined.`); refreshHUD(); save(snapshot()); } }
+
+function pay(cost){ for(const k of Object.keys(cost)) if((S[k]||0) < cost[k]){ log('Not enough '+k); return false; } for(const k of Object.keys(cost)) S[k]-=cost[k]; return true; }
+function fmtCost(cost){ return Object.entries(cost).map(([k,v])=>`${v} ${k}`).join(', '); }
+
+function card(title, subtitle, footer, onClick, extraBtn){ const id='c'+Math.random(); setTimeout(()=>{ if(onClick){ const btn=document.querySelector(`#${id}`); btn&& (btn.onclick=onClick); }},0); return `<div class='row' style='justify-content:space-between; align-items:center; border:1px solid #2b2f3a; border-radius:10px; padding:8px; margin:6px 0'>
+  <div><strong>${title}</strong><div style='opacity:.8; font-size:12px'>${subtitle}</div></div>
+  <div class='row'>${footer?`<div style='margin-right:6px'>${footer}</div>`:''}${extraBtn?extraBtn:''}${onClick?`<button class='btn' id='${id}'>Buy</button>`:''}</div>
+</div>`; }
+function button(label, fn, disabled){ const id='b'+Math.random(); setTimeout(()=>{ const el=document.getElementById(id); if(el) el.onclick=fn; },0); return `<button class='btn' id='${id}' ${disabled?'disabled':''}>${label}</button>`; }
+function cardEl(title,desc, btn){ return `<div class='row' style='justify-content:space-between; align-items:center; border:1px solid #2b2f3a; border-radius:10px; padding:8px; margin:6px 0'><div><strong>${title}</strong><div style='opacity:.8; font-size:12px'>${desc}</div></div><div>${btn||''}</div></div>`; }
+
+// Minimap click to move camera
+$('#minimap').addEventListener('click', e=>{ const r=e.currentTarget.getBoundingClientRect(); const x=((e.clientX-r.left)/r.width)*GW*TS, y=((e.clientY-r.top)/r.height)*GH*TS; Cam.x = clamp(x-W/2,0,GW*TS-W); Cam.y=clamp(y-H/2,0,GH*TS-H); });
+
+// Options wiring
+$('#zoom').addEventListener('input', (e)=>{ const z=parseInt(e.target.value); document.documentElement.style.setProperty('--scale', z); });
+
+function togglePause(){ S.paused=!S.paused; $('#btnPause').textContent=S.paused?'Resume':'Pause'; log(S.paused?'Paused.':'Resumed.'); }
+
+function restore(s){
+  const rnd = mulberry32(s.seed);
+  S = Object.assign({}, s, { rnd });
+  // types
+  drawMinimap(); refreshHUD(); Cam.x = S.base.x*TS - W/2; Cam.y = S.base.y*TS - H/2; log('Loaded save.');
+}
+
+// ====== Game Loop ======
+let last=now();
+function loop(){ const t=now(); const dt=Math.min(0.05, t-last); last=t; handleControls(dt); step(dt); render(); requestAnimationFrame(loop); }
+
+// ====== Boot ======
+function boot(){
+  const s=load(); if(s){ $('#menu').style.display='block'; $('#contBtn').disabled=false; } else { $('#menu').style.display='block'; $('#contBtn').disabled=true; }
+  refreshHUD();
+}
+
+boot();
+loop();
+</script>
+</body>
+</html>
